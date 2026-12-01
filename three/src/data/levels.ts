@@ -15,6 +15,7 @@ export const LEVELS: Level[] = [
       { segment: 'START' },
       { segment: 'PAD' },
       { segment: 'STRAIGHT' },
+      { segment: 'LOOPTHELOOP' },
       { segment: 'PARCELS' },
       { segment: 'CURVE_LEFT' },
       { segment: 'HILL_UP' },

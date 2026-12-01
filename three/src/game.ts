@@ -11,6 +11,9 @@ import {
   INVULN_TIME,
   LATERAL_MAX_SPEED,
   LATERAL_RESPONSE,
+  LOOP_CAM_BLEND,
+  LOOP_CAM_DISTANCE,
+  LOOP_CAM_HEIGHT,
   MAX_LIVES,
   ROW_SIZE,
   SCORE,
@@ -70,6 +73,13 @@ export class Game {
   private readonly lookTarget = new THREE.Vector3();
   private readonly camDesired = new THREE.Vector3();
   private readonly lookDesired = new THREE.Vector3();
+  private readonly basisMatrix = new THREE.Matrix4();
+  private readonly axisX = new THREE.Vector3();
+  private readonly axisY = new THREE.Vector3();
+  private readonly axisZ = new THREE.Vector3();
+  private readonly rightVec = new THREE.Vector3();
+  private readonly tangentVec = new THREE.Vector3();
+  private readonly upVec = new THREE.Vector3();
 
   private distance = START_DISTANCE;
   private lateral = 0;
@@ -246,7 +256,16 @@ export class Game {
       column < 0 || column >= TRACK_COLS ? ' ' : (this.rows[row].cells[column] ?? ' ');
     const kind = cellKind(glyph);
 
-    if (kind === 'gap' || kind === 'wall') this.startFalling();
+    if (kind === 'gap' || kind === 'wall') {
+      this.startFalling();
+      return;
+    }
+
+    // Special pieces (loops) render as a narrow drifting ribbon half the normal
+    // width; the authored rows underneath are full-width, so fall when the rider
+    // strays off the ribbon instead of driving on invisible road.
+    const lane = this.path.loopLaneAt(this.distance);
+    if (lane && Math.abs(this.lateral - lane.center) > lane.halfWidth + 0.3) this.startFalling();
   }
 
   private addScore(points: number): void {
@@ -294,46 +313,91 @@ export class Game {
 
   private placeSnail(): void {
     const sample = this.path.sample(this.distance);
-    const { forward, position } = sample;
-    const rightX = -forward.z;
-    const rightZ = forward.x;
+    const { position, tangent, up } = sample;
 
-    let y = position.y + SNAIL_HEIGHT + Math.sin(this.elapsed * 9) * 0.02;
+    this.tangentVec.set(tangent.x, tangent.y, tangent.z);
+    this.upVec.set(up.x, up.y, up.z);
+    this.rightVec.crossVectors(this.tangentVec, this.upVec).normalize();
+
+    const lift = SNAIL_HEIGHT + Math.sin(this.elapsed * 9) * 0.02;
+    const x = position.x + this.rightVec.x * this.lateral + this.upVec.x * lift;
+    let y = position.y + this.rightVec.y * this.lateral + this.upVec.y * lift;
+    const z = position.z + this.rightVec.z * this.lateral + this.upVec.z * lift;
+
     if (this.state === 'falling') {
       const t = 1 - Math.max(this.stateTimer, 0) / FALL_TIME;
       y -= 6 * t * t;
     }
 
-    const x = position.x + rightX * this.lateral;
-    const z = position.z + rightZ * this.lateral;
-
     this.snail.group.position.set(x, y, z);
-    this.snail.group.rotation.y = Math.atan2(forward.x, forward.z);
-    this.snail.group.rotation.x = -Math.atan(sample.slope);
-    this.snail.group.rotation.z = this.lateralVelocity * 0.035;
+
+    this.axisZ.copy(this.tangentVec);
+    this.axisX.crossVectors(this.upVec, this.axisZ).normalize();
+    this.axisY.crossVectors(this.axisZ, this.axisX).normalize();
+    this.basisMatrix.makeBasis(this.axisX, this.axisY, this.axisZ);
+    this.snail.group.quaternion.setFromRotationMatrix(this.basisMatrix);
+
     this.snail.group.visible =
       this.state !== 'driving' || this.invuln <= 0 || Math.floor(this.elapsed * 24) % 2 === 0;
   }
 
   private updateCamera(dt: number): void {
     const sample = this.path.sample(this.distance);
-    const { forward, position } = sample;
-    const rightX = -forward.z;
-    const rightZ = forward.x;
-    const baseX = position.x + rightX * this.lateral;
-    const baseZ = position.z + rightZ * this.lateral;
-    const baseY = this.snail.group.position.y;
+    const heading = sample.forward;
+    const base = this.snail.group.position;
 
-    this.camDesired.set(
-      baseX - forward.x * CAMERA_DISTANCE,
-      baseY + CAMERA_HEIGHT,
-      baseZ - forward.z * CAMERA_DISTANCE,
-    );
-    this.lookDesired.set(
-      baseX + forward.x * CAMERA_LOOK_AHEAD,
-      baseY + 1.1,
-      baseZ + forward.z * CAMERA_LOOK_AHEAD,
-    );
+    // Ground chase: behind the horizontal heading, fixed height, looking ahead.
+    let camX = base.x - heading.x * CAMERA_DISTANCE;
+    let camY = base.y + CAMERA_HEIGHT;
+    let camZ = base.z - heading.z * CAMERA_DISTANCE;
+    let lookX = base.x + heading.x * CAMERA_LOOK_AHEAD;
+    let lookY = base.y + 1.1;
+    let lookZ = base.z + heading.z * CAMERA_LOOK_AHEAD;
+
+    // Loop camera: a vertical loop keeps the same horizontal heading, so the
+    // chase keeps looking down that fixed forward instead of the tangent (which
+    // flips at the top). Like the original, it tracks only 35% of the snail's
+    // climb and never rolls the view, so the snail visibly loops up and over in
+    // front of a level camera. On the flat lead-in/departure the loop camera
+    // equals the ground chase, keeping the blend seamless.
+    for (const loop of this.path.loops) {
+      const camStart = loop.start - LOOP_CAM_BLEND;
+      const camEnd = loop.end + LOOP_CAM_BLEND;
+      if (this.distance < camStart || this.distance > camEnd) continue;
+      const blend = smoothstep(
+        Math.min(
+          (this.distance - camStart) / LOOP_CAM_BLEND,
+          (camEnd - this.distance) / LOOP_CAM_BLEND,
+        ),
+      );
+      if (blend <= 0) continue;
+      // Loop entry forward (world-horizontal); axis is the track right vector.
+      // As the snail climbs, the chase pulls back and lifts (still level, still
+      // behind the fixed entry heading) so the near arc never hides the snail;
+      // at the bottom it equals the ground chase. Keyed to the fixed heading so
+      // the view never swings when the tangent flips at the top.
+      const fx = loop.axis.z;
+      const fz = -loop.axis.x;
+      const climb = Math.min(Math.max(base.y / (2 * loop.radius), 0), 1);
+      const loopDist = CAMERA_DISTANCE + (LOOP_CAM_DISTANCE - CAMERA_DISTANCE) * climb;
+      const loopHeight = CAMERA_HEIGHT + (LOOP_CAM_HEIGHT - CAMERA_HEIGHT) * climb;
+      const loopAhead = CAMERA_LOOK_AHEAD * (1 - climb);
+      const loopCamX = base.x - fx * loopDist;
+      const loopCamY = base.y + loopHeight;
+      const loopCamZ = base.z - fz * loopDist;
+      const loopLookX = base.x + fx * loopAhead;
+      const loopLookY = base.y + 1.0;
+      const loopLookZ = base.z + fz * loopAhead;
+      camX += (loopCamX - camX) * blend;
+      camY += (loopCamY - camY) * blend;
+      camZ += (loopCamZ - camZ) * blend;
+      lookX += (loopLookX - lookX) * blend;
+      lookY += (loopLookY - lookY) * blend;
+      lookZ += (loopLookZ - lookZ) * blend;
+    }
+
+    this.camDesired.set(camX, camY, camZ);
+    this.lookDesired.set(lookX, lookY, lookZ);
 
     if (this.cameraSnap) {
       this.camera.position.copy(this.camDesired);
@@ -344,6 +408,7 @@ export class Game {
       this.camera.position.lerp(this.camDesired, k);
       this.lookTarget.lerp(this.lookDesired, k);
     }
+    this.camera.up.set(0, 1, 0);
     this.camera.lookAt(this.lookTarget);
   }
 
@@ -413,4 +478,9 @@ export class Game {
   get triangles(): number {
     return this.renderer.info.render.triangles;
   }
+}
+
+function smoothstep(value: number): number {
+  const t = Math.min(Math.max(value, 0), 1);
+  return t * t * (3 - 2 * t);
 }

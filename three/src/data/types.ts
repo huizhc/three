@@ -42,6 +42,9 @@ export interface Segment {
   name: string;
   rows: TrackRow[];
   turnPerRow?: number;
+  // Special path template injected for every row of this segment
+  // (e.g. 'LOOPTHELOOP'). The rows still supply collision and width.
+  path?: string;
 }
 
 export interface SegmentRef {
@@ -72,4 +75,5 @@ export interface LevelInstance {
   rows: TrackRow[];
   segments: Segment[];
   turns: number[];
+  paths: (string | undefined)[];
 }

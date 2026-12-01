@@ -24,6 +24,13 @@ export const SEGMENTS: Segment[] = [
   { id: 'START', name: 'Start', rows: rows([FLAT, FLAT, START_ROW, FLAT]) },
   { id: 'PAD', name: 'Padding', rows: rows(repeat(FLAT, 4)) },
   { id: 'STRAIGHT', name: 'Straight', rows: rows(repeat(FLAT, 16)) },
+  {
+    id: 'LOOPTHELOOP',
+    name: 'Loop the Loop',
+    // curve_count(37) + lead-in(7) + departure(7) = 51 path samples.
+    rows: rows(repeat(FLAT, 51)),
+    path: 'LOOPTHELOOP',
+  },
   { id: 'CURVE_LEFT', name: 'Curve Left', rows: rows(repeat(FLAT, 10)), turnPerRow: -3 },
   { id: 'HILL_UP', name: 'Hill Up', rows: rows(repeat(RAMP_UP, 8)) },
   { id: 'CURVE_RIGHT', name: 'Curve Right', rows: rows(repeat(FLAT, 10)), turnPerRow: 3 },

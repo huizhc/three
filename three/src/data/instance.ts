@@ -8,6 +8,7 @@ export function instantiateLevel(level: Level): LevelInstance {
   const rows: TrackRow[] = [];
   const segments: Segment[] = [];
   const turns: number[] = [];
+  const paths: (string | undefined)[] = [];
 
   for (const ref of level.segments) {
     const segment = library.get(ref.segment);
@@ -16,8 +17,9 @@ export function instantiateLevel(level: Level): LevelInstance {
     for (const row of segment.rows) {
       rows.push({ ...row, cells: normalizeRow(row.cells) });
       turns.push(segment.turnPerRow ?? 0);
+      paths.push(segment.path);
     }
   }
 
-  return { level, rows, segments, turns };
+  return { level, rows, segments, turns, paths };
 }
