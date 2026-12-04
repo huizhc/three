@@ -3,13 +3,13 @@ export class Input {
   private readonly keys = new Set<string>();
 
   constructor() {
-    window.addEventListener('pointermove', (event) => {
-      const normalized = (event.clientX / window.innerWidth) * 2 - 1;
-      this.pointerX = Math.max(-1, Math.min(1, normalized));
-    });
-    window.addEventListener('pointerleave', () => {
-      this.pointerX = 0;
-    });
+    // window.addEventListener('pointermove', (event) => {
+    //   const normalized = (event.clientX / window.innerWidth) * 2 - 1;
+    //   this.pointerX = Math.max(-1, Math.min(1, normalized));
+    // });
+    // window.addEventListener('pointerleave', () => {
+    //   this.pointerX = 0;
+    // });
     window.addEventListener('keydown', (event) => {
       if (
         event.code === 'ArrowLeft' ||

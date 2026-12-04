@@ -1,3 +1,4 @@
+import { SCREW_CURVE } from '../config';
 import type { Segment, TrackRow } from './types';
 
 const FLAT = '#........#';
@@ -30,6 +31,14 @@ export const SEGMENTS: Segment[] = [
     // curve_count(37) + lead-in(7) + departure(7) = 51 path samples.
     rows: rows(repeat(FLAT, 51)),
     path: 'LOOPTHELOOP',
+  },
+  {
+    id: 'SCREW',
+    name: 'Screw',
+    // Rows must equal the piece's sample count (curve_count + lead-in 3 +
+    // departure 5) so authored rows stay aligned with the path advance.
+    rows: rows(repeat(FLAT, SCREW_CURVE + 8)),
+    path: 'SCREW',
   },
   { id: 'CURVE_LEFT', name: 'Curve Left', rows: rows(repeat(FLAT, 10)), turnPerRow: -3 },
   { id: 'HILL_UP', name: 'Hill Up', rows: rows(repeat(RAMP_UP, 8)) },

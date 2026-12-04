@@ -11,6 +11,17 @@ export const ROW_SIZE = 1;
 export const LOOP_CURVE = 6;
 export const LOOP_WIDTH = 3;
 
+// SCREW path template: the original slot 21 is curve_source 24, width_cells 3.
+// The centreline runs straight while the ribbon's basis rotates a full turn,
+// so the strip twists like a rolled flat band around the rider.
+export const SCREW_CURVE = 24;
+export const SCREW_WIDTH = 3;
+// The screw strip's centre slides steadily one way across the piece (the
+// template's center_x runs +0.5 -> -0.5), carrying a rider that does not follow
+// toward that same edge in a single direction. The player must steer back
+// toward the centre the whole way or the snail leaves the strip and side-exits.
+export const SCREW_SLIDE_ACCEL = 28;
+
 export const FIXED_STEP = 1 / 60;
 export const MAX_STEPS_PER_FRAME = 5;
 
@@ -18,23 +29,33 @@ export const MAX_STEPS_PER_FRAME = 5;
 // aspect ratio when building the perspective camera.
 export const CAMERA_FOV = 110;
 
-export const SNAIL_HEIGHT = 0.02;
 export const SPEED_SCALE = 0.34;
 export const LATERAL_MAX_SPEED = 10;
 export const LATERAL_RESPONSE = 14;
 
-export const CAMERA_DISTANCE = 9;
-export const CAMERA_HEIGHT = 5;
-export const CAMERA_LOOK_AHEAD = 9;
-export const CAMERA_SMOOTH = 6;
-
-// Loop-the-loop camera: stay level and behind the ring's fixed entry heading,
-// but pull back and lift so the whole loop and the snail stay in frame (a close
-// chase lets the near arc hide the snail at the top). Height follows the snail
-// so the camera rises with it. Blend spans LOOP_CAM_BLEND at each end.
-export const LOOP_CAM_DISTANCE = 16;
-export const LOOP_CAM_HEIGHT = 10;
-export const LOOP_CAM_BLEND = 5;
+// Follow camera ported from cRCameraman::AI() (decomp update_cameraman.cpp):
+// a close, low chase. The base view is pitched down CAM_BASE_PITCH_DEG; the
+// camera sits CAM_BASE_HEIGHT above and only tracks CAM_HEIGHT_TRACK of the
+// snail's absolute height, so it stays low and tilts up as the snail climbs
+// (loops, hills). Lateral steer is followed only CAM_LATERAL_HUG of the way, so
+// the snail drifts inside the frame.
+export const CAM_BEHIND = 5;
+export const CAM_BASE_HEIGHT = 5.5;
+export const CAM_HEIGHT_TRACK = 0.35;
+export const CAM_MIN_CLEARANCE = 0.6;
+export const CAM_LATERAL_HUG = 0.7333;
+export const CAM_BASE_PITCH_DEG = 14;
+// pitch_rad = (BIAS - (height - REF_Y) * SLOPE) in degrees, clamped.
+export const CAM_PITCH_BIAS_DEG = -2;
+export const CAM_PITCH_SLOPE_DEG = 5;
+export const CAM_PITCH_REF_Y = 0.49;
+export const CAM_PITCH_CLAMP = 1.2215;
+export const CAM_LATERAL_ROLL = -8 * (Math.PI / 180) * 0.17;
+export const TURN_BANK_GAIN = 2.5;
+export const CAM_BANK_SMOOTH = 8;
+export const CAM_ROLL_BLEND = 2;
+export const CAM_SMOOTH_LIVE = 22;
+export const CAM_SMOOTH_FINAL = 120;
 
 export const FALL_TIME = 1.1;
 export const FINISH_TIME = 1.4;

@@ -23,6 +23,13 @@ export interface LoopLaneSample {
 export interface LoopRange {
   start: number;
   end: number;
+  // True for a full vertical loop (drives the hero camera). False for other
+  // special ribbons (e.g. SCREW) that only contribute a collision lane.
+  hero: boolean;
+  // Whether the follow camera rolls with the piece's up basis. Mirrors the
+  // original cRCameraman, which rolls the view by orientation_a
+  // (rotation_scalar_94): 0 over LOOPTHELOOP but a full turn over SCREW.
+  rollCamera: boolean;
   radius: number;
   // Centre of the loop circle (inner hole) and the tube axis (world right).
   center: Vec3;

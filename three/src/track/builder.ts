@@ -1,9 +1,19 @@
 import * as THREE from 'three';
-import { CELL_SIZE, LOOP_CURVE, LOOP_WIDTH, ROW_SIZE, TRACK_COLS } from '../config';
+import {
+  CELL_SIZE,
+  LOOP_CURVE,
+  LOOP_WIDTH,
+  ROW_SIZE,
+  SCREW_CURVE,
+  SCREW_WIDTH,
+  TRACK_COLS,
+} from '../config';
 import { cellKind, normalizeRow } from '../data/glyphs';
 import type { CellKind, LevelInstance } from '../data/types';
 import { buildLoopPiece } from './loop';
 import type { LoopPiece } from './loop';
+import { buildScrewPiece } from './screw';
+import type { ScrewPiece } from './screw';
 import { TrackPath } from './path';
 import type { LoopRange, PathNode } from './path';
 
@@ -69,17 +79,22 @@ export function buildTrack(instance: LevelInstance, cellTexture: THREE.Texture):
   const loops: LoopRange[] = [];
 
   const pose = { x: 0, y: 0, z: 0, angle: 0 };
-  let inSpecial = false;
+  let activeSpecial: string | undefined;
 
   for (let r = 0; r < instance.rows.length; r += 1) {
-    if (instance.paths[r]) {
-      if (!inSpecial) {
-        inSpecial = true;
-        appendLoop(buildLoopPiece(LOOP_CURVE, LOOP_WIDTH), pose, nodes, loopMeshes, loops, cellTexture);
+    const special = instance.paths[r];
+    if (special) {
+      if (special !== activeSpecial) {
+        activeSpecial = special;
+        if (special === 'SCREW') {
+          appendScrew(buildScrewPiece(SCREW_CURVE, SCREW_WIDTH), pose, nodes, loopMeshes, loops, cellTexture);
+        } else {
+          appendLoop(buildLoopPiece(LOOP_CURVE, LOOP_WIDTH), pose, nodes, loopMeshes, loops, cellTexture);
+        }
       }
       continue;
     }
-    inSpecial = false;
+    activeSpecial = undefined;
 
     const cells = cellsByRow[r];
     const previous = nodes[nodes.length - 1];
@@ -240,6 +255,8 @@ function appendLoop(
   loops.push({
     start: startDistance + piece.loopStart,
     end: startDistance + piece.loopEnd,
+    hero: true,
+    rollCamera: false,
     radius: piece.radius,
     center: { x: center.x, y: center.y, z: center.z },
     axis: { x: right.x, y: 0, z: right.z },
@@ -287,6 +304,89 @@ function appendLoop(
   meshes.push(outerShell, ridingSurface);
 
   // Continue the track from the piece's exit sample (forward 13, drifted).
+  const exit = toWorld(samples[samples.length - 1].position);
+  pose.x = exit.x;
+  pose.y = exit.y;
+  pose.z = exit.z;
+}
+
+function appendScrew(
+  piece: ScrewPiece,
+  pose: { x: number; y: number; z: number; angle: number },
+  nodes: PathNode[],
+  meshes: THREE.Mesh[],
+  loops: LoopRange[],
+  cellTexture: THREE.Texture,
+): void {
+  const origin: Vec3 = { x: pose.x, y: pose.y, z: pose.z };
+  const forward = forwardForAngle(pose.angle);
+  const upWorld: Vec3 = { x: 0, y: 1, z: 0 };
+  const right = cross(forward, upWorld);
+  const startDistance = nodes[nodes.length - 1].distance;
+
+  const toWorld = (local: Vec3): Vec3 => ({
+    x: origin.x + right.x * local.x + forward.x * local.z,
+    y: origin.y + local.y,
+    z: origin.z + right.z * local.x + forward.z * local.z,
+  });
+  const toWorldDir = (local: Vec3): Vec3 =>
+    normalize({
+      x: right.x * local.x + upWorld.x * local.y + forward.x * local.z,
+      y: right.y * local.x + upWorld.y * local.y + forward.y * local.z,
+      z: right.z * local.x + upWorld.z * local.y + forward.z * local.z,
+    });
+
+  // Sample 0 duplicates the entry node already in the list; append the rest so
+  // the straight centreline continues while the surface twists under it.
+  const samples = piece.samples;
+  for (let i = 1; i < samples.length; i += 1) {
+    const sample = samples[i];
+    const position = toWorld(sample.position);
+    nodes.push({
+      x: position.x,
+      y: position.y,
+      z: position.z,
+      distance: startDistance + sample.distance,
+      tangent: toWorldDir(sample.tangent),
+      up: toWorldDir(sample.up),
+    });
+  }
+
+  loops.push({
+    start: startDistance + piece.laneStart,
+    end: startDistance + piece.laneEnd,
+    hero: false,
+    rollCamera: true,
+    radius: 0,
+    center: { x: 0, y: 0, z: 0 },
+    axis: { x: 0, y: 0, z: 0 },
+    lane: samples.map((s) => ({ distance: startDistance + s.distance, center: s.driftX })),
+    halfWidth: piece.width * 0.5,
+  });
+
+  const local = piece.strip.positions;
+  const world = new Float32Array(local.length);
+  for (let i = 0; i < local.length; i += 3) {
+    const point = toWorld({ x: local[i], y: local[i + 1], z: local[i + 2] });
+    world[i] = point.x;
+    world[i + 1] = point.y;
+    world[i + 2] = point.z;
+  }
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(world, 3));
+  geometry.setAttribute('uv', new THREE.BufferAttribute(piece.strip.uvs, 2));
+  geometry.setIndex(piece.strip.indices);
+
+  // The surface turns through a full revolution, so it must show from both
+  // sides: one opaque double-sided ribbon (the original textures both faces).
+  const ribbon = new THREE.Mesh(
+    geometry,
+    new THREE.MeshBasicMaterial({ map: cellTexture, color: 0x4d63c8, side: THREE.DoubleSide }),
+  );
+  meshes.push(ribbon);
+
+  // Continue the track from the piece's exit sample (straight ahead).
   const exit = toWorld(samples[samples.length - 1].position);
   pose.x = exit.x;
   pose.y = exit.y;
